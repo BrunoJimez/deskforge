@@ -52,7 +52,11 @@ export function createLaunchView(app: DeskApp): DeskView {
     const now = performance.now();
     if (now - lastOfflineToast > 1700) {
       lastOfflineToast = now;
-      app.toast('LoopForge fechado', `${action} precisa do LoopForge aberto e conectado.`, 'warn');
+      if (!app.settings.integration) {
+        app.toast('Modo independente', `${action} precisa da integração com o LoopForge. Ative no topo da tela ou nos Ajustes.`, 'warn');
+      } else {
+        app.toast('LoopForge fechado', `${action} precisa do LoopForge aberto e conectado.`, 'warn');
+      }
     }
     return false;
   };
@@ -562,15 +566,16 @@ export function createLaunchView(app: DeskApp): DeskView {
     if (!root) return;
     const status = app.link.status;
     const state: LinkState | null = status.state;
+    const integration = app.settings.integration;
     const online = status.appConnected && Boolean(state);
     const unit = root.querySelector<HTMLElement>('.lx-unit');
     unit?.classList.toggle('offline', !online);
 
     const pill = root.querySelector<HTMLElement>('[data-lx-link]');
     if (pill) {
-      pill.className = `status-pill ${online ? 'ready' : status.reachable ? 'idle' : 'off'}`;
+      pill.className = `status-pill ${!integration ? 'off' : online ? 'ready' : status.reachable ? 'idle' : 'off'}`;
       const text = pill.querySelector('span');
-      const label = online ? `LOOPFORGE${status.version ? ` v${status.version}` : ''}` : status.reachable ? 'PONTE OK' : 'SEM LINK';
+      const label = !integration ? 'MODO INDEPENDENTE' : online ? `LOOPFORGE${status.version ? ` v${status.version}` : ''}` : status.reachable ? 'PONTE OK' : 'SEM LINK';
       if (text && text.textContent !== label) text.textContent = label;
     }
 

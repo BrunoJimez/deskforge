@@ -76,7 +76,11 @@ export function createRcView(app: DeskApp): DeskView {
     if (app.link.status.appConnected) return true;
     if (now() - lastOfflineToast > 1700) {
       lastOfflineToast = now();
-      app.toast('LoopForge fechado', `${action} precisa do LoopForge aberto e conectado.`, 'warn');
+      if (!app.settings.integration) {
+        app.toast('Modo independente', `${action} precisa da integração com o LoopForge. Ative no topo da tela ou nos Ajustes.`, 'warn');
+      } else {
+        app.toast('LoopForge fechado', `${action} precisa do LoopForge aberto e conectado.`, 'warn');
+      }
     }
     return false;
   };
@@ -350,6 +354,13 @@ export function createRcView(app: DeskApp): DeskView {
   };
 
   const onTap = async () => {
+    if (!app.settings.integration) {
+      app.localTap();
+      tapFlashUntil = now() + 170;
+      update();
+      window.setTimeout(() => update(), 200);
+      return;
+    }
     if (!ensureOnline('Tap tempo')) return;
     const result = await send('transport.tapTempo', {}, 'Tap tempo', 'TAP · ERRO');
     if (!result) return;
@@ -361,6 +372,12 @@ export function createRcView(app: DeskApp): DeskView {
   };
 
   const onRhythm = async () => {
+    if (!app.settings.integration) {
+      app.localTransport('toggle');
+      app.rcSay(app.audio.metronomePlaying ? 'METRÔNOMO LOCAL · LIGADO' : 'METRÔNOMO LOCAL · DESLIGADO', 'info');
+      update();
+      return;
+    }
     if (!ensureOnline('Metrônomo')) return;
     const next = !app.state?.metronome;
     const result = await send('transport.setMetronome', { on: next }, 'Metrônomo', 'METRÔNOMO · ERRO');
@@ -376,6 +393,11 @@ export function createRcView(app: DeskApp): DeskView {
   };
 
   const onTransport = async (action: 'play' | 'stop') => {
+    if (!app.settings.integration) {
+      app.localTransport(action);
+      app.rcSay(action === 'play' ? 'METRÔNOMO LOCAL · TOCANDO' : 'METRÔNOMO LOCAL · PARADO', 'info');
+      return;
+    }
     if (!ensureOnline('O transporte')) return;
     const result = await send(`transport.${action}`, {}, action === 'play' ? 'Tocar' : 'Parar', 'TRANSPORTE · ERRO');
     if (result) app.rcSay(action === 'play' ? 'ALL START · TOCANDO' : 'ALL STOP · PARADO', 'info');
@@ -552,7 +574,13 @@ export function createRcView(app: DeskApp): DeskView {
       else if (act === 'mem-save') app.rcSaveMemory();
       else if (act === 'mem-recall') {
         app.rcMemoryJump(app.settings.rc.memory);
-        if (!app.link.status.appConnected) app.toast('Memória do RC-505', 'Abra o LoopForge para recordar uma memória.', 'warn');
+        if (!app.link.status.appConnected) {
+          app.toast(
+            'Memória do RC-505',
+            app.settings.integration ? 'Abra o LoopForge para recordar uma memória.' : 'Integração desativada: ative para recordar memórias.',
+            'warn',
+          );
+        }
       } else if (act === 'mem-slot' && Number.isInteger(slot)) app.rcMemoryJump(slot);
       else if (act === 'page') {
         const next = app.settings.rc.page === 1 ? 0 : 1;
@@ -586,6 +614,8 @@ export function createRcView(app: DeskApp): DeskView {
     if (!root || !unit) return;
     const status = app.link.status;
     const state = status.state;
+    const integration = app.settings.integration;
+    const metro = app.audio.metronomeInfo();
     const online = status.appConnected && Boolean(state);
     const rc = app.settings.rc;
     const bank = rc.bank;
@@ -596,9 +626,12 @@ export function createRcView(app: DeskApp): DeskView {
     // Status pill
     const pill = root.querySelector<HTMLElement>('[data-rc-link]');
     if (pill) {
-      const kind = !online ? (status.reachable ? 'idle' : 'off') : state?.tracks.some((track) => track.recording || track.armed) ? 'live' : 'ready';
+      const kind = !integration ? 'off' : !online ? (status.reachable ? 'idle' : 'off') : state?.tracks.some((track) => track.recording || track.armed) ? 'live' : 'ready';
       pill.className = `status-pill ${kind}`;
-      setText('[data-rc-link-text]', online ? `LOOPFORGE${status.version ? ` v${status.version}` : ''}` : status.reachable ? 'PONTE OK' : 'SEM LINK');
+      setText(
+        '[data-rc-link-text]',
+        !integration ? 'MODO INDEPENDENTE' : online ? `LOOPFORGE${status.version ? ` v${status.version}` : ''}` : status.reachable ? 'PONTE OK' : 'SEM LINK',
+      );
     }
     unit.classList.toggle('offline', !online);
 
@@ -612,12 +645,12 @@ export function createRcView(app: DeskApp): DeskView {
     setText('[data-lcd-bank]', `BANCO ${bank} · ${RC_PAGES[page].title}`);
     setText('[data-lcd-bpm]', online && state ? `${state.bpm.toFixed(1)} BPM` : '---.- BPM');
     setText('[data-lcd-loop]', online && state ? `LOOP ${state.loopBars}` : 'LOOP --');
-    setText('[data-lcd-track]', online && state ? `${selected + 1} · ${(selectedTrack?.name || `Loop ${selected + 1}`).toUpperCase()}` : 'SEM LINK');
+    setText('[data-lcd-track]', !integration ? 'MODO INDEPENDENTE' : online && state ? `${selected + 1} · ${(selectedTrack?.name || `Loop ${selected + 1}`).toUpperCase()}` : 'SEM LINK');
     const lcdState = root.querySelector<HTMLElement>('[data-lcd-state]');
     if (lcdState) {
-      let text = 'OFFLINE';
-      let tone = '';
-      if (online && state) {
+      let text = !integration ? 'LOCAL' : 'OFFLINE';
+      let tone = !integration ? 'warn' : '';
+      if (integration && online && state) {
         if (!selectedTrack) {
           text = '—';
         } else if (selectedTrack.recording) {
@@ -642,11 +675,32 @@ export function createRcView(app: DeskApp): DeskView {
     const mem = rc.memories[String(rc.memory)];
     setText('[data-lcd-mem]', `MEM ${pad2(rc.memory)} · ${mem ? 'SALVA' : 'VAZIA'}`);
     const pos = app.progressNow();
-    setText('[data-lcd-pos]', online && state ? (pos.countIn != null ? `CONTA ${pos.countIn}` : `${pos.bar}.${pos.beat}`) : '--');
+    setText(
+      '[data-lcd-pos]',
+      !integration
+        ? metro.playing
+          ? `${metro.bar}.${metro.beat + 1}`
+          : '--'
+        : online && state
+          ? pos.countIn != null
+            ? `CONTA ${pos.countIn}`
+            : `${pos.bar}.${pos.beat}`
+          : '--',
+    );
     const notice = app.rcNotice && Date.now() - app.rcNotice.at < 5200 ? app.rcNotice : null;
     const msgEl = root.querySelector<HTMLElement>('[data-lcd-msg]');
     if (msgEl) {
-      const noticeText = notice ? notice.text : online ? (state?.metronome ? 'METRÔNOMO LIGADO' : 'PRONTO') : 'ABRA O LOOPFORGE';
+      const noticeText = notice
+        ? notice.text
+        : !integration
+          ? metro.playing
+            ? `METRÔNOMO LOCAL · ${Math.round(metro.bpm)} BPM`
+            : 'MODO INDEPENDENTE'
+          : online
+            ? state?.metronome
+              ? 'METRÔNOMO LIGADO'
+              : 'PRONTO'
+            : 'ABRA O LOOPFORGE';
       if (msgEl.textContent !== noticeText) msgEl.textContent = noticeText;
       const tone: RcNoticeTone | 'idle' = notice ? notice.tone : 'idle';
       msgEl.className = `rc-lcd-msg ${tone}`;
@@ -692,7 +746,7 @@ export function createRcView(app: DeskApp): DeskView {
       const name = track?.name || `Loop ${index + 1}`;
       if (refs.name.textContent !== name) refs.name.textContent = name;
       const layers = track?.layers ?? 0;
-      const idxText = track ? `LF ${index + 1} · ${layers ? `${layers} CAMADA${layers > 1 ? 'S' : ''}` : 'VAZIA'}` : `LF ${index + 1} · OFFLINE`;
+      const idxText = track ? `LF ${index + 1} · ${layers ? `${layers} CAMADA${layers > 1 ? 'S' : ''}` : 'VAZIA'}` : `LF ${index + 1} · ${integration ? 'OFFLINE' : 'LOCAL'}`;
       if (refs.idx.textContent !== idxText) refs.idx.textContent = idxText;
       const peak = clamp((track?.peak ?? 0) * 1.35, 0, 1);
       refs.meter.style.width = `${online ? peak * 100 : 0}%`;
@@ -722,7 +776,7 @@ export function createRcView(app: DeskApp): DeskView {
 
     // Track FX + input FX buttons
     const fxTarget = root.querySelector<HTMLElement>('[data-rc-fx-target]');
-    if (fxTarget) fxTarget.textContent = online && state ? `FAIXA ${selected + 1}` : 'SEM LINK';
+    if (fxTarget) fxTarget.textContent = !integration ? 'MODO LOCAL' : online && state ? `FAIXA ${selected + 1}` : 'SEM LINK';
     root.querySelectorAll<HTMLElement>('[data-rc-act="input-fx"]').forEach((btn) => {
       const key = btn.dataset.fx as RcMasterKey;
       const value = state ? Number(state.master[key]) || 0 : 0;
@@ -755,11 +809,12 @@ export function createRcView(app: DeskApp): DeskView {
     // Transport / utility buttons
     const startBtn = root.querySelector<HTMLElement>('[data-rc-act="all-start"]');
     const stopBtn = root.querySelector<HTMLElement>('[data-rc-act="all-stop"]');
-    startBtn?.classList.toggle('on', Boolean(online && state?.playing));
-    stopBtn?.classList.toggle('on', Boolean(online && state && !state.playing));
-    root.querySelector<HTMLElement>('[data-led="rhythm"]')?.classList.toggle('on', Boolean(online && state?.metronome));
+    const transportPlaying = integration ? Boolean(online && state?.playing) : metro.playing;
+    startBtn?.classList.toggle('on', transportPlaying);
+    stopBtn?.classList.toggle('on', integration ? Boolean(online && state && !state.playing) : !metro.playing);
+    root.querySelector<HTMLElement>('[data-led="rhythm"]')?.classList.toggle('on', integration ? Boolean(online && state?.metronome) : metro.playing);
     root.querySelector<HTMLElement>('[data-led="tap"]')?.classList.toggle('on', now() < tapFlashUntil);
-    setText('[data-rc-loop]', online && state ? `${state.loopBars} COMP` : '—');
+    setText('[data-rc-loop]', integration ? (online && state ? `${state.loopBars} COMP` : '—') : 'LOCAL');
 
     // Master meter + fader
     const masterMeter = root.querySelector<HTMLElement>('[data-rc-master-meter] i');

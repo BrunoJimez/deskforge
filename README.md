@@ -33,6 +33,8 @@ cores de cada aparelho), pensada para telas de toque.
   - 16 templates (8 de usuário + 8 de fábrica), editor de linhas e log MIDI/SysEx
 - **Link ao vivo com o LoopForge** via WebSocket local: áudio PCM estéreo das LUMI
   e controle das 8 faixas, transporte e master
+- **Integração opcional**: um interruptor no topo, na MESA ou nos Ajustes desliga o
+  link; o DeskForge segue sozinho com as LUMI, o metrônomo local e os simuladores
 - **Funciona offline**: sem o LoopForge, os aparelhos continuam disponíveis e as
   LUMI tocam localmente pelo OUVIR
 - **Persistência** de memórias do RC, templates do Launch e preferências no próprio computador

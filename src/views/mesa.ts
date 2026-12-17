@@ -192,17 +192,19 @@ export function createMesaView(app: DeskApp): DeskView {
     }
     const status = app.link.status;
     const state = status.state;
-    const connected = status.appConnected && Boolean(state);
-    const streaming = status.streaming;
+    const integration = app.settings.integration;
+    const connected = integration && status.appConnected && Boolean(state);
+    const streaming = integration && status.streaming;
     const voices = app.audio.activeVoiceCount(0) + app.audio.activeVoiceCount(1);
     const lumi = app.settings.lumi;
+    const metro = app.audio.metronomeInfo();
 
     // Link pill
     const pill = root.querySelector<HTMLElement>('[data-mesa-link-pill]');
     if (pill) {
-      const kind = streaming ? 'live' : connected ? 'ready' : status.reachable ? 'idle' : 'off';
+      const kind = !integration ? 'off' : streaming ? 'live' : connected ? 'ready' : status.reachable ? 'idle' : 'off';
       pill.className = `status-pill ${kind}`;
-      const label = streaming ? 'AO VIVO' : connected ? 'CONECTADO' : status.reachable ? 'PONTE OK' : 'SEM LINK';
+      const label = !integration ? 'MODO INDEPENDENTE' : streaming ? 'AO VIVO' : connected ? 'CONECTADO' : status.reachable ? 'PONTE OK' : 'SEM LINK';
       const text = pill.querySelector<HTMLElement>('[data-mesa-link-pill-text]');
       if (text) text.textContent = label;
     }
@@ -215,59 +217,81 @@ export function createMesaView(app: DeskApp): DeskView {
         ? rig?.receiving || streaming
           ? `Recebendo PCM · ${(app.audio.sampleRate / 1000).toFixed(1)} kHz${rig?.latencyMs ? ` · ${rig.latencyMs.toFixed(0)} ms de latência` : ''}`
           : 'Entrada de link aberta · aguardando notas'
-        : 'Abra o LoopForge para o DeskForge entrar como instrumento';
+        : integration
+          ? 'Abra o LoopForge para o DeskForge entrar como instrumento'
+          : 'Integração desativada';
       const rate = status.streaming ? `${Math.round(status.bytesPerSecond / 1024)} kB/s` : 'parado';
-      const headline = streaming
-        ? 'Fluxo de áudio ativo'
-        : connected
-          ? 'Link pronto para tocar'
-          : status.reachable
-            ? 'Ponte local encontrada'
-            : 'LoopForge fora do ar';
-      const copy = streaming
-        ? 'O sintetizador das LUMI está sendo transmitido em PCM estéreo para a entrada de link do LoopForge. Toque as teclas e depois grave no RC-505 ou no Launch XL.'
-        : connected
-          ? 'O DeskForge já está conectado ao LoopForge. O envio de PCM começa assim que a janela do LoopForge estiver com a aba da mesa aberta e conectada.'
-          : status.reachable
-            ? 'A ponte local respondeu, mas o LoopForge ainda não está conectado. Abra a interface do LoopForge para liberar a mesa e a gravação.'
-            : 'Abra o LoopForge neste computador (botão ABRIR LOOPFORGE). O DeskForge tenta reconectar sozinho a cada poucos segundos.';
+      const headline = !integration
+        ? 'Modo independente'
+        : streaming
+          ? 'Fluxo de áudio ativo'
+          : connected
+            ? 'Link pronto para tocar'
+            : status.reachable
+              ? 'Ponte local encontrada'
+              : 'LoopForge fora do ar';
+      const copy = !integration
+        ? 'A integração com o LoopForge está desligada. O DeskForge funciona sozinho: toque as LUMI, use o metrônomo local e explore o RC-505 e o Launch XL como simuladores. Ligue a integração quando quiser gravar ou controlar a mesa.'
+        : streaming
+          ? 'O sintetizador das LUMI está sendo transmitido em PCM estéreo para a entrada de link do LoopForge. Toque as teclas e depois grave no RC-505 ou no Launch XL.'
+          : connected
+            ? 'O DeskForge já está conectado ao LoopForge. O envio de PCM começa assim que a janela do LoopForge estiver com a aba da mesa aberta e conectada.'
+            : status.reachable
+              ? 'A ponte local respondeu, mas o LoopForge ainda não está conectado. Abra a interface do LoopForge para liberar a mesa e a gravação.'
+              : 'Abra o LoopForge neste computador (botão ABRIR LOOPFORGE). O DeskForge tenta reconectar sozinho a cada poucos segundos.';
       body.innerHTML = `
         <div class="link-hero-row">
           <div class="link-hero-copy">
-            <h3 class="${streaming ? 'ok' : connected ? 'ready' : ''}">${esc(headline)}</h3>
+            <h3 class="${!integration ? '' : streaming ? 'ok' : connected ? 'ready' : ''}">${esc(headline)}</h3>
             <p>${esc(copy)}</p>
           </div>
           <div class="link-wave ${streaming ? 'on' : ''}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
         <div class="link-metrics">
-          <div><span>ENDEREÇO</span><b>ws://127.0.0.1:4700/ws/rig</b></div>
-          <div><span>VERSÃO</span><b>${status.version ? `LoopForge v${esc(status.version)}` : '—'}</b></div>
-          <div><span>FLUXO PCM</span><b class="${streaming ? 'ok' : ''}">${esc(rate)}</b></div>
-          <div><span>ENTRADA DE LINK</span><b class="${streaming || rig?.receiving ? 'ok' : ''}">${esc(inputLabel)}</b></div>
+          <div><span>${integration ? 'ENDEREÇO' : 'INTEGRAÇÃO'}</span><b>${integration ? 'ws://127.0.0.1:4700/ws/rig' : 'DESATIVADA'}</b></div>
+          <div><span>VERSÃO</span><b>${integration && status.version ? `LoopForge v${esc(status.version)}` : '—'}</b></div>
+          <div><span>${integration ? 'FLUXO PCM' : 'METRÔNOMO'}</span><b class="${integration ? (streaming ? 'ok' : '') : metro.playing ? 'ok' : ''}">${integration ? esc(rate) : metro.playing ? `${Math.round(metro.bpm)} BPM · tocando` : `${Math.round(app.settings.localBpm)} BPM · parado`}</b></div>
+          <div><span>${integration ? 'ENTRADA DE LINK' : 'LUMI'}</span><b class="${integration ? (streaming || rig?.receiving ? 'ok' : '') : 'ok'}">${integration ? esc(inputLabel) : `${voices} voz${voices === 1 ? '' : 'es'} · ${lumi.monitor ? 'monitor ligado' : 'monitor desligado'}`}</b></div>
+        </div>
+        <div class="link-hero-actions">
+          <button class="btn ${integration ? 'ghost' : 'primary'}" type="button" data-action="integration-toggle">${integration ? 'DESLIGAR INTEGRAÇÃO' : 'LIGAR INTEGRAÇÃO'}</button>
+          ${integration ? '' : '<button class="btn ghost" type="button" data-action="view:lumi">ABRIR LUMI KEYS</button>'}
         </div>`;
     }
 
     // Steps
     const anyLayers = Boolean(state?.tracks.some((track) => track.layers > 0));
     const totalLayers = state?.tracks.reduce((sum, track) => sum + track.layers, 0) ?? 0;
-    const stepDone: Record<number, boolean> = {
-      1: connected,
-      2: streaming || Boolean(rigReceiving(state)),
-      3: anyLayers,
-    };
-    const stepText: Record<number, string> = {
-      1: connected
-        ? `Conectado${status.version ? ` ao LoopForge v${status.version}` : ' ao LoopForge'}.`
-        : status.reachable
-          ? 'Ponte ok — abra a interface do LoopForge.'
-          : 'Clique em ABRIR LOOPFORGE (ou abra o app instalado).',
-      2: stepDone[2]
-        ? `PCM de ${(app.audio.sampleRate / 1000).toFixed(1)} kHz chegando à entrada de link${voices > 0 ? ` · ${voices} voz${voices === 1 ? '' : 'es'} agora` : ''}.`
-        : 'Abra LUMI KEYS (F3) e toque qualquer tecla. O áudio vai para a entrada de link do LoopForge.',
-      3: anyLayers
-        ? `${state?.tracks.filter((track) => track.layers > 0).length ?? 0} faixa(s) com áudio · ${totalLayers} camada${totalLayers === 1 ? '' : 's'} na mesa.`
-        : 'No RC-505 (F2), escolha a faixa e aperte REC/PLAY. No Launch XL (F4), use o modo REC ARM.',
-    };
+    const stepDone: Record<number, boolean> = integration
+      ? {
+          1: connected,
+          2: streaming || Boolean(rigReceiving(state)),
+          3: anyLayers,
+        }
+      : {
+          1: true,
+          2: voices > 0,
+          3: false,
+        };
+    const stepText: Record<number, string> = integration
+      ? {
+          1: connected
+            ? `Conectado${status.version ? ` ao LoopForge v${status.version}` : ' ao LoopForge'}.`
+            : status.reachable
+              ? 'Ponte ok — abra a interface do LoopForge.'
+              : 'Clique em ABRIR LOOPFORGE (ou abra o app instalado).',
+          2: stepDone[2]
+            ? `PCM de ${(app.audio.sampleRate / 1000).toFixed(1)} kHz chegando à entrada de link${voices > 0 ? ` · ${voices} voz${voices === 1 ? '' : 'es'} agora` : ''}.`
+            : 'Abra LUMI KEYS (F3) e toque qualquer tecla. O áudio vai para a entrada de link do LoopForge.',
+          3: anyLayers
+            ? `${state?.tracks.filter((track) => track.layers > 0).length ?? 0} faixa(s) com áudio · ${totalLayers} camada${totalLayers === 1 ? '' : 's'} na mesa.`
+            : 'No RC-505 (F2), escolha a faixa e aperte REC/PLAY. No Launch XL (F4), use o modo REC ARM.',
+        }
+      : {
+          1: `Modo independente ativo${metro.playing ? ` · metrônomo local a ${Math.round(metro.bpm)} BPM` : ' · metrônomo parado'}.`,
+          2: stepDone[2] ? `${voices} voz${voices === 1 ? '' : 'es'} tocando nas LUMI agora.` : 'Abra LUMI KEYS (F3) e toque qualquer tecla (ou use o teclado do PC).',
+          3: 'Ligue a integração (chip do topo ou botão acima) para gravar e controlar o LoopForge.',
+        };
     let doneCount = 0;
     for (const step of [1, 2, 3]) {
       const el = root.querySelector<HTMLElement>(`[data-mesa-step="${step}"]`);
@@ -302,7 +326,13 @@ export function createMesaView(app: DeskApp): DeskView {
       }
       root!.querySelector<HTMLElement>(`[data-device-led="${id}"]`)?.classList.toggle('on', lit);
     };
-    if (connected && state) {
+    if (!integration) {
+      setDevice('rc', 'Integração desativada · controles simulados (transporte local no topo).', false);
+      const p0 = getPreset(lumi.units[0].preset);
+      const p1 = getPreset(lumi.units[1].preset);
+      setDevice('lumi', `LUMI 1: ${p0.name} · LUMI 2: ${p1.name} · prontas para tocar (monitor ${lumi.monitor ? 'ligado' : 'desligado'})`, voices > 0);
+      setDevice('launch', `Template ${templateName(app.settings.launch.template)} · modo ${app.settings.launch.mode.toUpperCase()} · edição local de templates`, false);
+    } else if (connected && state) {
       const recording = state.tracks.filter((track) => track.recording || track.armed).length;
       const bank = app.settings.rc.bank;
       setDevice(
@@ -360,7 +390,9 @@ export function createMesaView(app: DeskApp): DeskView {
       const sub = row.querySelector<HTMLElement>('[data-mt-sub]');
       if (sub) {
         const subText = !state
-          ? 'sem link'
+          ? integration
+            ? 'sem link'
+            : 'sem integração'
           : track?.recording
             ? 'gravando…'
             : track?.armed

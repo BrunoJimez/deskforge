@@ -36,6 +36,8 @@ export interface LinkState {
 }
 
 export interface LinkStatus {
+  /** Integração com o LoopForge ligada (interruptor do usuário). */
+  enabled: boolean;
   reachable: boolean;
   appConnected: boolean;
   version: string | null;
@@ -111,6 +113,10 @@ export interface RcSettings {
 export interface DeskSettings {
   view: ViewId;
   alwaysOnTop: boolean;
+  /** Quando desligada, o DeskForge funciona sozinho (LUMI, metrônomo local e controles). */
+  integration: boolean;
+  /** Andamento do metrônomo local usado no modo independente. */
+  localBpm: number;
   rc: RcSettings;
   lumi: LumiSettings;
   launch: LaunchSettings;

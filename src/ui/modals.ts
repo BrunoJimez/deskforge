@@ -69,13 +69,15 @@ export function settingsModalHtml(app: DeskApp): string {
   const desktop = Boolean(window.deskforge);
   const memories = Object.keys(s.rc.memories).length;
   const volumePct = clamp(lumi.masterVolume / 1.2, 0, 1) * 100;
-  const linkLabel = status.streaming
-    ? 'AO VIVO · transmitindo PCM'
-    : status.appConnected
-      ? 'LoopForge conectado'
-      : status.reachable
-        ? 'Ponte ok · aguardando LoopForge'
-        : 'Sem link · LoopForge fechado';
+  const linkLabel = !s.integration
+    ? 'Desativada · modo independente'
+    : status.streaming
+      ? 'AO VIVO · transmitindo PCM'
+      : status.appConnected
+        ? 'LoopForge conectado'
+        : status.reachable
+          ? 'Ponte ok · aguardando LoopForge'
+          : 'Sem link · LoopForge fechado';
   return `<div class="modal-backdrop" data-modal-backdrop>
     <div class="modal settings-modal" role="dialog" aria-modal="true" aria-label="Ajustes do DeskForge">
       <div class="modal-head">
@@ -104,11 +106,12 @@ export function settingsModalHtml(app: DeskApp): string {
 
         <section class="settings-section">
           <h3>${icon('link', 14)} LINK COM O LOOPFORGE</h3>
+          ${toggleSetting('Integração com o LoopForge', 'Desligue para usar o DeskForge sozinho: LUMI, metrônomo local e simuladores continuam funcionando.', 'integration', s.integration)}
           ${infoRow('Endereço', 'ws://127.0.0.1:4700/ws/rig')}
           ${infoRow('Estado', linkLabel, status.appConnected ? 'ok' : '')}
           ${infoRow('Versão do LoopForge', status.version || '—')}
-          ${infoRow('Fluxo PCM', status.streaming ? `${Math.round(status.bytesPerSecond / 1024)} kB/s · ${(app.audio.sampleRate / 1000).toFixed(1)} kHz` : 'parado')}
-          <p class="hint">O DeskForge entra na ponte local como instrumento <b>DeskForge</b>. O LoopForge recebe o áudio das LUMI na entrada de link (exibida como <b>RigForge (link)</b>) e o DeskForge controla a mesa pelos mesmos comandos internos do LoopForge.</p>
+          ${infoRow('Fluxo PCM', s.integration && status.streaming ? `${Math.round(status.bytesPerSecond / 1024)} kB/s · ${(app.audio.sampleRate / 1000).toFixed(1)} kHz` : 'parado')}
+          <p class="hint">Com a integração ligada, o DeskForge entra na ponte local como instrumento <b>DeskForge</b>. O LoopForge recebe o áudio das LUMI na entrada de link (exibida como <b>RigForge (link)</b>) e o DeskForge controla a mesa pelos mesmos comandos internos do LoopForge. Desligada, o DeskForge vira um programa independente: as LUMI tocam, o transporte do topo vira um metrônomo local e os aparelhos continuam como simuladores.</p>
         </section>
 
         <section class="settings-section">
@@ -150,7 +153,8 @@ export function helpModalHtml(_app: DeskApp): string {
         </section>
         <section>
           <h3>${icon('link', 14)} LINK COM O LOOPFORGE</h3>
-          <p>Com o LoopForge aberto, o DeskForge conecta sozinho em <code>ws://127.0.0.1:4700/ws/rig</code> como instrumento. O som das LUMI chega ao LoopForge pela entrada de link (<b>RigForge (link)</b>), pronta para gravar. Os três aparelhos controlam a mesa pelos comandos internos do LoopForge.</p>
+          <p>Com o LoopForge aberto, o DeskForge conecta sozinho em <code>ws://127.0.0.1:4700/ws/rig</code> como instrumento. O som das LUMI chega ao LoopForge pela entrada de link (<b>RigForge (link)</b>), pronta para gravar. Os três aparelhos controlam a mesa pelos comandos internos do LoopForge.<br>
+          A integração pode ser desligada no <b>chip do topo</b> ou nos <b>Ajustes</b>: o DeskForge funciona sozinho, com as LUMI, o metrônomo local (transporte do topo) e os simuladores.</p>
         </section>
         <section>
           <h3>${icon('rc505', 14)} RC-505MKII</h3>

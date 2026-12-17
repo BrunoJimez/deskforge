@@ -543,13 +543,14 @@ export function createLumiView(app: DeskApp): DeskView {
     if (!root) return;
     syncUnits();
     const status = app.link.status;
+    const integration = app.settings.integration;
     const online = status.appConnected;
     const pill = root.querySelector<HTMLElement>('[data-lumi-link]');
     if (pill) {
-      const kind = status.streaming ? 'live' : online ? 'ready' : status.reachable ? 'idle' : 'off';
+      const kind = !integration ? 'off' : status.streaming ? 'live' : online ? 'ready' : status.reachable ? 'idle' : 'off';
       pill.className = `status-pill ${kind}`;
       const text = pill.querySelector('span');
-      const label = status.streaming ? 'PCM AO VIVO' : online ? 'LOOPFORGE OK' : status.reachable ? 'PONTE OK' : 'SEM LINK';
+      const label = !integration ? 'MODO INDEPENDENTE' : status.streaming ? 'PCM AO VIVO' : online ? 'LOOPFORGE OK' : status.reachable ? 'PONTE OK' : 'SEM LINK';
       if (text && text.textContent !== label) text.textContent = label;
     }
     if (monitorBtn) {

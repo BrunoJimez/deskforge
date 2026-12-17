@@ -100,6 +100,7 @@ export class DeskApp {
   private modal: ModalState | null = null;
   private lastModalFocus: HTMLElement | null = null;
   private paramQueue = new Map<string, QueuedParam>();
+  private taps: number[] = [];
 
   constructor() {
     const root = document.getElementById('app');
@@ -108,6 +109,7 @@ export class DeskApp {
     const units = this.store.settings.lumi.units;
     this.audio = new DeskAudio([units[0].preset, units[1].preset]);
     this.audio.onStreamFrame = (frame) => this.link.sendFrame(frame);
+    this.link.setEnabled(this.settings.integration);
   }
 
   get settings(): DeskSettings {
@@ -194,7 +196,7 @@ export class DeskApp {
         <div class="boot-logo">DESK<span>FORGE</span></div>
         <p class="boot-kicker">RC-505MKII · 2× LUMI KEYS · LAUNCH CONTROL XL</p>
         <h1>Seus aparelhos.<br><em>Um só fluxo.</em></h1>
-        <p class="boot-copy">Simule o loopstation, os dois teclados 4D e o controlador de 8 canais numa mesa só — com o som das LUMI indo direto para o LoopForge pelo link local. Tudo offline, sem plugins, sem nuvem.</p>
+        <p class="boot-copy">Simule o loopstation, os dois teclados 4D e o controlador de 8 canais numa mesa só — com o som das LUMI indo direto para o LoopForge pelo link local, ou tocando sozinho no modo independente. Tudo offline, sem plugins, sem nuvem.</p>
         <button class="power-button" data-action="power" type="button">
           ${icon('power', 22)}
           <span>LIGAR DESKFORGE</span>
@@ -250,6 +252,7 @@ export class DeskApp {
       await this.audio.init();
       this.syncLumiAudio();
       this.configureLink();
+      this.link.setEnabled(this.settings.integration);
       this.link.setStreamEnabled(true);
       this.link.start();
       this.started = true;
@@ -293,8 +296,8 @@ export class DeskApp {
         <span class="brand-mark"><i></i><i></i><i></i></span>
         <span class="brand-word">DESK<em>FORGE</em></span>
       </button>
-      <div class="transport-bar" aria-label="Transporte do LoopForge">
-        <button class="transport-btn" type="button" data-action="transport-toggle" data-transport-btn title="Tocar / parar o LoopForge (Espaço)">
+      <div class="transport-bar" aria-label="${this.settings.integration ? 'Transporte do LoopForge' : 'Transporte local do DeskForge'}">
+        <button class="transport-btn" type="button" data-action="transport-toggle" data-transport-btn title="${this.settings.integration ? 'Tocar / parar o LoopForge (Espaço)' : 'Ligar / parar o metrônomo local (Espaço)'}">
           <span class="tp-icon tp-play">${icon('play', 15)}</span>
           <span class="tp-icon tp-stop">${icon('stop', 15)}</span>
           <span data-transport-label>PLAY</span>
@@ -306,7 +309,7 @@ export class DeskApp {
           </button>
           <button class="tempo-step" type="button" data-action="bpm-step" data-delta="1" aria-label="Aumentar BPM">+</button>
         </div>
-        <div class="position-box" title="Posição no loop do LoopForge">
+        <div class="position-box" title="${this.settings.integration ? 'Posição no loop do LoopForge' : 'Posição no metrônomo local'}">
           <span class="pos-bar" data-pos>—</span>
           <span class="pos-track"><i data-progress></i></span>
           <span class="pos-loop" data-loop>—</span>
@@ -316,7 +319,9 @@ export class DeskApp {
         <button class="monitor-btn" type="button" data-action="monitor-toggle" data-monitor-btn title="Ouvir o sintetizador das LUMI neste computador">
           ${icon('volume', 15)}<span>OUVIR</span><i class="monitor-led"></i>
         </button>
-        <span class="link-chip off" data-link-chip><i></i><span data-link-label>SEM LINK</span></span>
+        <button class="link-chip off" type="button" data-action="integration-toggle" data-link-chip title="Integração com o LoopForge (clique para ligar/desligar)">
+          <i></i><span data-link-label>SEM LINK</span>
+        </button>
         <button class="icon-btn" type="button" data-action="help" title="Ajuda rápida">${icon('help', 18)}</button>
         <button class="icon-btn" type="button" data-action="settings" title="Ajustes">${icon('sliders', 18)}</button>
         ${
@@ -393,13 +398,15 @@ export class DeskApp {
 
   updateStatus(now = performance.now()) {
     if (!this.started) return;
+    const integration = this.settings.integration;
     const status = this.link.status;
-    const state = status.state;
+    const state = integration ? status.state : null;
+    const metro = this.audio.metronomeInfo();
     const pos = this.progressNow();
 
     const transportBtn = this.topbar.querySelector<HTMLElement>('[data-transport-btn]');
     if (transportBtn) {
-      const playing = Boolean(state?.playing);
+      const playing = integration ? Boolean(state?.playing) : metro.playing;
       transportBtn.classList.toggle('playing', playing);
       const label = transportBtn.querySelector<HTMLElement>('[data-transport-label]');
       if (label) label.textContent = playing ? 'STOP' : 'PLAY';
@@ -408,13 +415,24 @@ export class DeskApp {
       const el = this.root.querySelector<HTMLElement>(selector);
       if (el && el.textContent !== text) el.textContent = text;
     };
-    setText('[data-bpm]', state ? String(Math.round(state.bpm)) : '—');
-    setText('[data-loop]', state ? `${state.loopBars} COMP` : '—');
-    if (!state) setText('[data-pos]', '—');
+    setText('[data-bpm]', integration ? (state ? String(Math.round(state.bpm)) : '—') : String(Math.round(this.settings.localBpm)));
+    setText('[data-loop]', integration ? (state ? `${state.loopBars} COMP` : '—') : 'LOCAL');
+    if (!integration) {
+      setText('[data-pos]', metro.playing ? `B${metro.beat + 1}` : 'PARADO');
+    } else if (!state) setText('[data-pos]', '—');
     else if (pos.countIn != null) setText('[data-pos]', `CONTA ${pos.countIn}`);
     else setText('[data-pos]', `${pos.bar}.${pos.beat}`);
     const progress = this.root.querySelector<HTMLElement>('[data-progress]');
-    if (progress) progress.style.width = `${state?.playing && pos.countIn == null ? clamp(pos.phase, 0, 1) * 100 : 0}%`;
+    if (progress) {
+      const fill = integration
+        ? state?.playing && pos.countIn == null
+          ? clamp(pos.phase, 0, 1) * 100
+          : 0
+        : metro.playing
+          ? clamp(metro.phase, 0, 1) * 100
+          : 0;
+      progress.style.width = `${fill}%`;
+    }
 
     const monitorBtn = this.topbar.querySelector<HTMLElement>('[data-monitor-btn]');
     if (monitorBtn) {
@@ -424,29 +442,45 @@ export class DeskApp {
 
     const chip = this.topbar.querySelector<HTMLElement>('[data-link-chip]');
     if (chip) {
-      const live = status.streaming;
-      const ready = !live && status.appConnected;
-      const idle = !live && !ready && status.reachable;
+      const live = integration && status.streaming;
+      const ready = integration && !live && status.appConnected;
+      const idle = integration && !live && !ready && status.reachable;
       chip.classList.toggle('live', live);
       chip.classList.toggle('ready', ready);
       chip.classList.toggle('idle', idle);
       chip.classList.toggle('off', !live && !ready && !idle);
       const text = chip.querySelector<HTMLElement>('[data-link-label]');
-      const label = live ? 'AO VIVO' : status.appConnected ? 'CONECTADO' : status.reachable ? 'PONTE OK' : 'SEM LINK';
+      const label = !integration
+        ? 'INTEGRAÇÃO OFF'
+        : live
+          ? 'AO VIVO'
+          : status.appConnected
+            ? 'CONECTADO'
+            : status.reachable
+              ? 'PONTE OK'
+              : 'SEM LINK';
       if (text && text.textContent !== label) text.textContent = label;
+      chip.setAttribute('aria-pressed', String(integration));
+      chip.title = integration ? 'Integração com o LoopForge ligada (clique para desligar)' : 'Integração com o LoopForge desligada (clique para ligar)';
     }
 
-    const bridgeText = status.appConnected
-      ? `PONTE OK · LOOPFORGE ${status.version ? `v${status.version}` : ''}`.trim()
-      : status.reachable
-        ? 'PONTE OK · ABRA O LOOPFORGE'
-        : 'SEM LINK · ABRA O LOOPFORGE';
-    setText('[data-status-bridge-text]', bridgeText);
-    const streamText = status.streaming
-      ? `${(this.audio.sampleRate / 1000).toFixed(1)} kHz · ${Math.round(status.bytesPerSecond / 1024)} kB/s`
+    const bridgeText = !integration
+      ? 'MODO INDEPENDENTE · INTEGRAÇÃO OFF'
       : status.appConnected
-        ? 'PCM PARADO'
-        : 'SEM STREAM';
+        ? `PONTE OK · LOOPFORGE ${status.version ? `v${status.version}` : ''}`.trim()
+        : status.reachable
+          ? 'PONTE OK · ABRA O LOOPFORGE'
+          : 'SEM LINK · ABRA O LOOPFORGE';
+    setText('[data-status-bridge-text]', bridgeText);
+    const streamText = !integration
+      ? metro.playing
+        ? `METRÔNOMO ${Math.round(metro.bpm)} BPM`
+        : 'SEM STREAM'
+      : status.streaming
+        ? `${(this.audio.sampleRate / 1000).toFixed(1)} kHz · ${Math.round(status.bytesPerSecond / 1024)} kB/s`
+        : status.appConnected
+          ? 'PCM PARADO'
+          : 'SEM STREAM';
     setText('[data-status-stream-text]', streamText);
     const voices = this.audio.activeVoiceCount(0) + this.audio.activeVoiceCount(1);
     setText('[data-status-voices]', `${voices} VOZ${voices === 1 ? 'EM' : 'ES'}`);
@@ -560,11 +594,19 @@ export class DeskApp {
 
   private requireLink(action = 'Esta ação'): boolean {
     if (this.link.status.appConnected) return true;
-    this.toast('LoopForge fechado', `${action} precisa do LoopForge aberto e conectado.`, 'warn');
+    if (!this.settings.integration) {
+      this.toast('Modo independente', `${action} precisa da integração com o LoopForge. Ative no topo da tela ou nos Ajustes.`, 'warn');
+    } else {
+      this.toast('LoopForge fechado', `${action} precisa do LoopForge aberto e conectado.`, 'warn');
+    }
     return false;
   }
 
   async transport(action: 'toggle' | 'play' | 'stop') {
+    if (!this.settings.integration) {
+      this.localTransport(action);
+      return;
+    }
     if (!this.requireLink('O transporte')) return;
     const state = this.state;
     const next = action === 'toggle' ? (state?.playing ? 'stop' : 'play') : action;
@@ -572,7 +614,41 @@ export class DeskApp {
     if (result) this.updateStatus(performance.now());
   }
 
+  /** Transporte local: metrônomo do modo independente. */
+  localTransport(action: 'toggle' | 'play' | 'stop') {
+    const playing = this.audio.metronomePlaying;
+    const next = action === 'toggle' ? !playing : action === 'play';
+    if (next) this.audio.startMetronome(this.settings.localBpm, 4);
+    else this.audio.stopMetronome();
+    this.updateStatus(performance.now());
+  }
+
+  /** Tap tempo local (modo independente). */
+  localTap() {
+    const now = performance.now();
+    if (this.taps.length && now - this.taps[this.taps.length - 1] > 2200) this.taps = [];
+    this.taps.push(now);
+    if (this.taps.length > 6) this.taps.shift();
+    if (this.taps.length < 2) return;
+    const intervals = this.taps.slice(1).map((t, index) => t - this.taps[index]);
+    const avg = intervals.reduce((a, b) => a + b, 0) / intervals.length;
+    if (!Number.isFinite(avg) || avg < 200) return;
+    const bpm = clamp(60000 / avg, 40, 300);
+    this.settings.localBpm = Math.round(bpm * 10) / 10;
+    this.audio.setMetronomeTempo(this.settings.localBpm);
+    this.store.save();
+    this.toast('Tap tempo', `${Math.round(this.settings.localBpm)} BPM · metrônomo local`, 'info');
+    this.updateStatus(performance.now());
+  }
+
   async bpmStep(delta: number) {
+    if (!this.settings.integration) {
+      this.settings.localBpm = clamp(Math.round(this.settings.localBpm + delta), 40, 300);
+      this.audio.setMetronomeTempo(this.settings.localBpm);
+      this.store.save();
+      this.updateStatus(performance.now());
+      return;
+    }
     if (!this.requireLink('Mudar o BPM')) return;
     const state = this.state;
     if (!state) return;
@@ -582,6 +658,21 @@ export class DeskApp {
   }
 
   private bpmEdit() {
+    if (!this.settings.integration) {
+      this.prompt('Definir BPM local', 'Andamento do metrônomo do DeskForge no modo independente (40 a 300 BPM).', String(Math.round(this.settings.localBpm)), 'APLICAR', (value) => {
+        const bpm = Number(String(value).trim().replace(',', '.'));
+        if (!Number.isFinite(bpm) || bpm < 40 || bpm > 300) {
+          this.toast('BPM inválido', 'Use um número entre 40 e 300.', 'warn');
+          return;
+        }
+        this.settings.localBpm = Math.round(bpm * 10) / 10;
+        this.audio.setMetronomeTempo(this.settings.localBpm);
+        this.store.save();
+        this.toast('Andamento local', `${Math.round(bpm)} BPM`, 'ok');
+        this.updateStatus(performance.now());
+      });
+      return;
+    }
     if (!this.requireLink('Definir o BPM')) return;
     const state = this.state;
     if (!state) return;
@@ -619,7 +710,10 @@ export class DeskApp {
       this.store.save();
     }
     if (!this.link.status.appConnected) {
-      if (!options.quiet) this.toast('LoopForge fechado', 'Abrir o LoopForge para selecionar faixas.', 'warn');
+      if (!options.quiet) {
+        if (!this.settings.integration) this.toast('Modo independente', 'Ative a integração para selecionar faixas do LoopForge.', 'warn');
+        else this.toast('LoopForge fechado', 'Abrir o LoopForge para selecionar faixas.', 'warn');
+      }
       this.view?.update();
       return;
     }
@@ -650,8 +744,16 @@ export class DeskApp {
       return;
     }
     if (!this.link.status.appConnected || !this.state) {
-      this.rcSay(`MEM ${String(slot).padStart(2, '0')} · SEM LINK`, 'warn');
-      if (announce) this.toast('Memória do RC-505', 'Abra o LoopForge para recordar uma memória.', 'warn');
+      this.rcSay(`MEM ${String(slot).padStart(2, '0')} · ${this.settings.integration ? 'SEM LINK' : 'MODO LOCAL'}`, 'warn');
+      if (announce) {
+        this.toast(
+          'Memória do RC-505',
+          this.settings.integration
+            ? 'Abra o LoopForge para recordar uma memória.'
+            : 'A integração está desativada: ative para recordar memórias no LoopForge.',
+          'warn',
+        );
+      }
       return;
     }
     const st = this.state;
@@ -717,8 +819,12 @@ export class DeskApp {
     const slot = this.settings.rc.memory;
     const state = this.state;
     if (!this.link.status.appConnected || !state) {
-      this.toast('Memória do RC-505', 'Conecte o LoopForge para salvar a mesa atual.', 'warn');
-      this.rcSay('SEM LINK · NÃO SALVA', 'warn');
+      this.toast(
+        'Memória do RC-505',
+        this.settings.integration ? 'Conecte o LoopForge para salvar a mesa atual.' : 'A integração está desativada: ative para salvar a mesa do LoopForge.',
+        'warn',
+      );
+      this.rcSay(this.settings.integration ? 'SEM LINK · NÃO SALVA' : 'MODO LOCAL · NÃO SALVA', 'warn');
       return;
     }
     this.settings.rc.memories[String(slot)] = captureMemory(state, slot);
@@ -781,13 +887,43 @@ export class DeskApp {
 
   panic() {
     this.audio.allNotesOff();
+    this.audio.stopMetronome();
     this.view?.panic?.();
-    this.toast('Pânico', 'Todas as notas das LUMI foram cortadas. O LoopForge continua tocando.', 'warn');
+    this.toast(
+      'Pânico',
+      this.settings.integration
+        ? 'Todas as notas das LUMI foram cortadas. O LoopForge continua tocando.'
+        : 'Todas as notas e o metrônomo local foram parados.',
+      'warn',
+    );
+    this.updateStatus(performance.now());
+  }
+
+  /* ----------------------------------------------------------- integração */
+
+  /** Liga/desliga a integração com o LoopForge (modo independente). */
+  toggleIntegration(force?: boolean) {
+    const next = force ?? !this.settings.integration;
+    if (next === this.settings.integration) return;
+    this.settings.integration = next;
+    this.store.save(true);
+    this.link.setEnabled(next);
+    this.audio.stopMetronome();
+    if (!next) {
+      this.toast('Modo independente', 'Integração com o LoopForge desativada. As LUMI e o metrônomo local continuam funcionando.', 'info');
+    } else {
+      this.toast('Integração ativada', 'Procurando o LoopForge…', 'ok');
+    }
+    this.renderTopbar();
+    this.view?.update();
+    this.updateStatus(performance.now());
+    if (this.modal?.kind === 'settings') this.renderModal();
   }
 
   /* ------------------------------------------------------------------- link */
 
   async openLoopForge() {
+    if (!this.settings.integration) this.toggleIntegration(true);
     try {
       await this.link.openLoopForge();
     } catch (error: any) {
@@ -796,6 +932,7 @@ export class DeskApp {
   }
 
   async stageMode() {
+    if (!this.settings.integration) this.toggleIntegration(true);
     try {
       await this.link.stageMode();
       this.toast('Modo palco', 'DeskForge e LoopForge lado a lado.', 'ok');
@@ -938,6 +1075,7 @@ export class DeskApp {
     if (action === 'help') return this.openHelp();
     if (action === 'settings') return this.openSettings();
     if (action === 'transport-toggle') return this.transport('toggle');
+    if (action === 'integration-toggle') return this.toggleIntegration();
     if (action === 'bpm-step') return this.bpmStep(Number(data.delta || 0));
     if (action === 'bpm-edit') return this.bpmEdit();
     if (action === 'monitor-toggle') return this.toggleMonitor();
@@ -970,6 +1108,7 @@ export class DeskApp {
         });
         if (this.modal?.kind === 'settings') this.renderModal();
       }
+      if (key === 'integration') this.toggleIntegration();
       return;
     }
     if (action === 'export-config') {

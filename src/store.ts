@@ -17,6 +17,8 @@ export function defaultSettings(): DeskSettings {
   return {
     view: 'mesa',
     alwaysOnTop: false,
+    integration: true,
+    localBpm: 120,
     rc: { bank: 'A', page: 0, memory: 1, memories: {} },
     lumi: { monitor: true, masterVolume: 0.85, units: [defaultUnit(0), defaultUnit(1)] },
     launch: { template: 8, mode: 'mute', userTemplates: Array.from({ length: 8 }, () => null) },
@@ -107,6 +109,8 @@ function normalize(raw: any): DeskSettings {
   return {
     view: VIEWS.includes(raw.view) ? raw.view : base.view,
     alwaysOnTop: typeof raw.alwaysOnTop === 'boolean' ? raw.alwaysOnTop : false,
+    integration: typeof raw.integration === 'boolean' ? raw.integration : true,
+    localBpm: Number.isFinite(Number(raw.localBpm)) ? Math.max(40, Math.min(300, Number(raw.localBpm))) : 120,
     rc: {
       bank: rc.bank === 'B' ? 'B' : 'A',
       page: Number.isInteger(rc.page) ? Math.max(0, Math.min(1, rc.page)) : 0,

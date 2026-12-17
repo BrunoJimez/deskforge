@@ -14,10 +14,14 @@ DESKFORGE 1.0.0 — INSTALAÇÃO NO WINDOWS
 4. Abra o atalho e clique em LIGAR DESKFORGE. A mesa abre na tela MESA,
    com o RC-505MKII, as duas LUMI Keys e o Launch Control XL simulados.
 
-PARA USAR O LINK COM O LOOPFORGE
-- Instale também o LoopForge neste computador e abra-o.
+PARA USAR O LINK COM O LOOPFORGE (OPCIONAL)
+- O DeskForge funciona sozinho: as LUMI Keys tocam, o transporte do topo vira um
+  metrônomo local e os aparelhos servem de simuladores.
+- Para controlar a mesa, instale também o LoopForge neste computador e abra-o.
 - Com as duas janelas abertas, o DeskForge conecta sozinho na mesa
   (ws://127.0.0.1:4700/ws/rig) e o chip do link fica AO VIVO.
+- Se a integração estiver desligada, ligue-a no chip do topo, na tela MESA ou
+  nos Ajustes.
 - O som das LUMI chega ao LoopForge pela entrada de link e pode ser
   gravado nas 8 faixas; os três aparelhos controlam as faixas e o
   transporte pelos mesmos comandos internos do LoopForge.

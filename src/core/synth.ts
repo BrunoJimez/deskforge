@@ -526,6 +526,13 @@ export class DeskAudio {
   private streamEnabled = false;
   private streamReady = false;
   private voices: BaseVoice[][] = [[], []];
+  private clickBus: GainNode | null = null;
+  private clickTimer: number | null = null;
+  private clickNext = 0;
+  private clickStart = 0;
+  private clickBeat = 0;
+  private clickBpm = 120;
+  private clickBeats = 4;
 
   constructor(private presetIds: [string, string]) {}
 
@@ -609,6 +616,10 @@ export class DeskAudio {
     streamTap.gain.value = 1;
     const monitorGain = ctx.createGain();
     monitorGain.gain.value = this.monitorOn ? this.masterVolume : 0;
+    const clickBus = ctx.createGain();
+    clickBus.gain.value = 0.55;
+    clickBus.connect(ctx.destination);
+    this.clickBus = clickBus;
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 1024;
     analyser.smoothingTimeConstant = 0.7;
@@ -692,6 +703,82 @@ export class DeskAudio {
     // Colcheia pontuada (3/8 do pulso) para o delay respirar junto com a mesa.
     const time = clamp((60 / Math.max(40, bpm)) * 0.75, 0.06, 1.6);
     this.delay.delayTime.setTargetAtTime(time, this.ctx.currentTime, 0.08);
+  }
+
+  /* ------------------------------------------------------- metrônomo local */
+
+  get metronomePlaying() {
+    return this.clickTimer != null;
+  }
+
+  get metronomeBpm() {
+    return this.clickBpm;
+  }
+
+  startMetronome(bpm: number, beatsPerBar = 4) {
+    if (!this.ctx || !this.clickBus) return;
+    this.clickBpm = clamp(bpm, 40, 300);
+    this.clickBeats = clamp(Math.round(beatsPerBar) || 4, 2, 7);
+    if (this.clickTimer != null) return;
+    this.clickBeat = 0;
+    this.clickNext = this.ctx.currentTime + 0.12;
+    this.clickStart = this.clickNext;
+    this.scheduleClicks();
+    this.clickTimer = window.setInterval(() => this.scheduleClicks(), 40);
+  }
+
+  stopMetronome() {
+    if (this.clickTimer != null) {
+      window.clearInterval(this.clickTimer);
+      this.clickTimer = null;
+    }
+  }
+
+  setMetronomeTempo(bpm: number) {
+    this.clickBpm = clamp(bpm, 40, 300);
+  }
+
+  metronomeInfo(): { playing: boolean; beat: number; bar: number; phase: number; bpm: number; beats: number } {
+    if (!this.ctx || this.clickTimer == null) {
+      return { playing: false, beat: 0, bar: 1, phase: 0, bpm: this.clickBpm, beats: this.clickBeats };
+    }
+    const beatLength = 60 / this.clickBpm;
+    const elapsed = Math.max(0, this.ctx.currentTime - this.clickStart);
+    const total = elapsed / beatLength;
+    return {
+      playing: true,
+      beat: Math.floor(total) % this.clickBeats,
+      bar: Math.floor(total / this.clickBeats) + 1,
+      phase: total % 1,
+      bpm: this.clickBpm,
+      beats: this.clickBeats,
+    };
+  }
+
+  private scheduleClicks() {
+    const ctx = this.ctx;
+    if (!ctx || !this.clickBus) return;
+    while (this.clickNext < ctx.currentTime + 0.18) {
+      const accent = this.clickBeat % this.clickBeats === 0;
+      this.click(this.clickNext, accent);
+      this.clickNext += 60 / this.clickBpm;
+      this.clickBeat += 1;
+    }
+  }
+
+  private click(at: number, accent: boolean) {
+    const ctx = this.ctx;
+    if (!ctx || !this.clickBus) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(accent ? 1680 : 1120, at);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(accent ? 0.42 : 0.26, at + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.055);
+    osc.connect(gain).connect(this.clickBus);
+    osc.start(at);
+    osc.stop(at + 0.07);
   }
 
   enableStream() {
@@ -796,6 +883,7 @@ export class DeskAudio {
   }
 
   dispose() {
+    this.stopMetronome();
     this.disableStream();
     this.allNotesOff();
     try {

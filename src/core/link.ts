@@ -6,7 +6,7 @@ export interface StreamFrame {
   sampleRate: number;
 }
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 const LINK_URL = 'ws://127.0.0.1:4700/ws/rig';
 const LOOPFORGE_URL = 'http://127.0.0.1:4700/';
 
@@ -77,6 +77,7 @@ export function mapState(raw: any): LinkState | null {
  */
 export class LinkClient {
   status: LinkStatus = {
+    enabled: true,
     reachable: false,
     appConnected: false,
     version: null,
@@ -92,7 +93,10 @@ export class LinkClient {
   onState: ((state: LinkState) => void) | null = null;
 
   private ws: WebSocket | null = null;
-  private enabled = false;
+  /** O app foi ligado (start) e ainda não foi desligado (stop). */
+  private running = false;
+  /** Interruptor "Integração com o LoopForge" do usuário. */
+  private integrationEnabled = true;
   private streamEnabled = true;
   private retryTimer: number | null = null;
   private bytes = 0;
@@ -110,8 +114,8 @@ export class LinkClient {
   }
 
   start() {
-    if (this.enabled) return;
-    this.enabled = true;
+    if (this.running) return;
+    this.running = true;
     this.connect();
     if (!this.bytesTimer) {
       this.bytesTimer = window.setInterval(() => {
@@ -123,11 +127,38 @@ export class LinkClient {
   }
 
   stop() {
-    this.enabled = false;
+    this.running = false;
     this.closeSocket();
     this.status.reachable = false;
     this.status.appConnected = false;
+    this.status.streaming = false;
     this.syncStreaming();
+    this.emit();
+  }
+
+  /** Liga/desliga a integração com o LoopForge sem desligar o DeskForge. */
+  setEnabled(enabled: boolean) {
+    if (this.integrationEnabled === enabled) return;
+    this.integrationEnabled = enabled;
+    this.status.enabled = enabled;
+    if (!enabled) {
+      this.closeSocket();
+      if (this.retryTimer) {
+        window.clearTimeout(this.retryTimer);
+        this.retryTimer = null;
+      }
+      this.status.reachable = false;
+      this.status.appConnected = false;
+      this.status.version = null;
+      this.status.state = null;
+      this.status.streaming = false;
+      this.status.bytesPerSecond = 0;
+      this.status.lastError = null;
+      this.bytes = 0;
+      this.syncStreaming();
+    } else if (this.running) {
+      this.connect();
+    }
     this.emit();
   }
 
@@ -141,7 +172,7 @@ export class LinkClient {
   }
 
   private connect() {
-    if (!this.enabled || this.disposed) return;
+    if (!this.running || !this.integrationEnabled || this.disposed) return;
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return;
     let ws: WebSocket;
     try {
@@ -238,7 +269,8 @@ export class LinkClient {
 
   private syncStreaming() {
     const shouldStream =
-      this.enabled &&
+      this.running &&
+      this.integrationEnabled &&
       this.streamEnabled &&
       this.status.reachable &&
       this.status.appConnected &&
@@ -275,7 +307,7 @@ export class LinkClient {
   }
 
   private scheduleRetry() {
-    if (!this.enabled || this.disposed || this.retryTimer) return;
+    if (!this.running || !this.integrationEnabled || this.disposed || this.retryTimer) return;
     this.retryTimer = window.setTimeout(() => {
       this.retryTimer = null;
       this.connect();
@@ -294,6 +326,7 @@ export class LinkClient {
   }
 
   async command<T = unknown>(name: string, payload: Record<string, unknown> = {}): Promise<T> {
+    if (!this.integrationEnabled) throw new Error('A integração com o LoopForge está desativada. Ative no topo da tela ou nos Ajustes.');
     if (!this.status.appConnected) {
       throw new Error('O LoopForge não está conectado. Abra o LoopForge e tente novamente.');
     }

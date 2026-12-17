@@ -1,6 +1,6 @@
 {
   "name": "deskforge",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Mesa de controladores ao vivo para PC: simula o BOSS RC-505MKII, duas ROLI LUMI Keys (Piano M) e o Novation Launch Control XL, com link direto para o LoopForge.",
   "type": "module",
