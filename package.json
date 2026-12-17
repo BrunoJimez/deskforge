@@ -1,0 +1,88 @@
+{
+  "name": "deskforge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mesa de controladores ao vivo para PC: simula o BOSS RC-505MKII, duas ROLI LUMI Keys (Piano M) e o Novation Launch Control XL, com link direto para o LoopForge.",
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "author": "DeskForge",
+  "main": "electron/main.mjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite --port 5175 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "desktop": "electron .",
+    "dev:desktop": "electron . --dev",
+    "pack": "npm run build && electron-builder --dir",
+    "installer": "npm run build && electron-builder --win nsis"
+  },
+  "keywords": [
+    "controller",
+    "midi",
+    "loopstation",
+    "rc-505",
+    "lumi-keys",
+    "launch-control-xl",
+    "loopforge",
+    "electron",
+    "web-audio"
+  ],
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "build": {
+    "appId": "com.deskforge.app",
+    "productName": "DeskForge",
+    "copyright": "Copyright © 2026 DeskForge",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build/icon.ico",
+      "README.md",
+      "LICENSE",
+      "package.json"
+    ],
+    "asar": false,
+    "compression": "normal",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "executableName": "DeskForge",
+      "artifactName": "DeskForge-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "language": "1046",
+      "installerLanguages": [
+        "pt_BR"
+      ],
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "DeskForge",
+      "runAfterFinish": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

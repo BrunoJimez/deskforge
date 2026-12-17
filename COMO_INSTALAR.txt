@@ -1,0 +1,40 @@
+DESKFORGE 1.0.0 — INSTALAÇÃO NO WINDOWS
+========================================
+
+1. Dê dois cliques em: DeskForge-Setup-1.0.0.exe
+
+2. Se o Windows mostrar "O Windows protegeu o computador":
+   clique em "Mais informações" e depois em "Executar assim mesmo".
+   O instalador ainda não tem assinatura digital comercial.
+
+3. O DeskForge instala em poucos segundos e cria automaticamente:
+   - atalho "DeskForge" na Área de Trabalho;
+   - atalho "DeskForge" no menu Iniciar.
+
+4. Abra o atalho e clique em LIGAR DESKFORGE. A mesa abre na tela MESA,
+   com o RC-505MKII, as duas LUMI Keys e o Launch Control XL simulados.
+
+PARA USAR O LINK COM O LOOPFORGE
+- Instale também o LoopForge neste computador e abra-o.
+- Com as duas janelas abertas, o DeskForge conecta sozinho na mesa
+  (ws://127.0.0.1:4700/ws/rig) e o chip do link fica AO VIVO.
+- O som das LUMI chega ao LoopForge pela entrada de link e pode ser
+  gravado nas 8 faixas; os três aparelhos controlam as faixas e o
+  transporte pelos mesmos comandos internos do LoopForge.
+- Se o LoopForge estiver monitorando a entrada, desligue o botão OUVIR
+  do DeskForge para não ouvir em dobro (eco).
+
+ATALHOS
+- F1 MESA · F2 RC-505MKII · F3 LUMI KEYS · F4 LAUNCH XL
+- Espaço: toca/pausa o LoopForge
+- Esc: pânico (corta todas as notas das LUMI)
+
+Não é necessário instalar Node.js, abrir terminal ou usar o navegador.
+
+REQUISITOS
+- Windows 10 ou 11, 64 bits.
+- Áudio do sistema (as LUMI sintetizam e tocam o som no próprio PC).
+- O LoopForge é opcional: o DeskForge funciona sozinho.
+
+DESINSTALAR
+Configurações do Windows > Aplicativos > DeskForge > Desinstalar.
